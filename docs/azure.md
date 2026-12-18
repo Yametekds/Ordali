@@ -93,6 +93,7 @@ Cuando termine, abre la aplicación web:
    | `ConnectionStrings__Ordali` | La cadena del paso 3 |
    | `Jwt__SigningKey` | Una clave aleatoria de 32 caracteres o más (ver abajo) |
    | `Swagger__Enabled` | `true` |
+   | `Database__SeedDemoData` | `true`: crea los perfiles de demo (`Demo1234!`). Quítalo si la API no es una demo pública |
    | `Cors__AllowedOrigins__0` | La URL de la web del paso 5, sin `/` al final (la puedes añadir después) |
 
    Pulsa **Aplicar** y confirma. Para generar la clave en PowerShell:
