@@ -232,7 +232,7 @@ public sealed class PutAwayInput
     public decimal Quantity { get; set; }
 }
 
-public sealed class MovementInput
+public sealed class MovementInput : IMovementRequest
 {
     public MovementType Type { get; set; } = MovementType.Receipt;
 

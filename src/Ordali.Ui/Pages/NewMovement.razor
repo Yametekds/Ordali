@@ -221,7 +221,7 @@ else
         error = null;
         saved = null;
 
-        var errors = MovementRules.Validate(model);
+        var errors = MovementRules.Validate(model, Text.Get);
         if (errors.Count > 0)
         {
             Show(errors);

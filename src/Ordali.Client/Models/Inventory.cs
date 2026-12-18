@@ -23,14 +23,6 @@ public sealed record Movement(
     DateTimeOffset CreatedAt,
     string? Reference = null);
 
-public enum MovementType
-{
-    Receipt,
-    Shipment,
-    Transfer,
-    Adjustment,
-}
-
 public enum ReceiptStatus
 {
     Pending,

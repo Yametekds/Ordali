@@ -9,4 +9,9 @@
     <InternalsVisibleTo Include="Ordali.Ui.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Ordali.Domain\Ordali.Domain.csproj" />
+    <Using Include="Ordali.Domain" />
+  </ItemGroup>
+
 </Project>

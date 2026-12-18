@@ -21,4 +21,8 @@
     <ProjectReference Include="..\..\src\Ordali.Ui\Ordali.Ui.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="Ordali.Domain" />
+  </ItemGroup>
+
 </Project>

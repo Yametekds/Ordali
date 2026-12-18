@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Ordali.Api.Common;
 using Ordali.Api.Data;
@@ -24,7 +25,8 @@ public sealed class MovementService(OrdaliDbContext db, TimeProvider time)
         var errors = MovementRules.Validate(input);
         if (errors.Count > 0)
         {
-            throw new RequestRejectedException(StatusCodes.Status400BadRequest, "Revisa los datos del movimiento.", errors);
+            var fieldErrors = errors.ToDictionary(e => JsonNamingPolicy.CamelCase.ConvertName(e.Key), e => e.Value);
+            throw new RequestRejectedException(StatusCodes.Status400BadRequest, "Revisa los datos del movimiento.", fieldErrors);
         }
 
         var product = await db.Products.FirstOrDefaultAsync(p => p.Id == input.ProductId, cancellationToken)

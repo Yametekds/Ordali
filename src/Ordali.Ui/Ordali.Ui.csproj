@@ -14,4 +14,8 @@
     <ProjectReference Include="..\Ordali.Client\Ordali.Client.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="Ordali.Domain" />
+  </ItemGroup>
+
 </Project>

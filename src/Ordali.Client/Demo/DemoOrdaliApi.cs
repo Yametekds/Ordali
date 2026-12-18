@@ -488,7 +488,7 @@ public sealed partial class DemoOrdaliApi : IOrdaliApi
 
     private Movement Apply(MovementInput input, string userName, DateTimeOffset at, string? reference = null)
     {
-        var errors = MovementRules.Validate(input);
+        var errors = MovementRules.Validate(input, Text.Get);
         if (errors.Count > 0)
         {
             throw new ApiException(HttpStatusCode.BadRequest, Text.Get("Revisa los datos del movimiento."), errors);

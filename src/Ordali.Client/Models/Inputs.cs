@@ -46,7 +46,7 @@ public sealed class ProductInput
     };
 }
 
-public sealed class MovementInput
+public sealed class MovementInput : IMovementRequest
 {
     public MovementType Type { get; set; } = MovementType.Transfer;
 

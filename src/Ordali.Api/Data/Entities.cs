@@ -142,14 +142,6 @@ public sealed class StockLine
     public Guid Version { get; set; }
 }
 
-public enum MovementType
-{
-    Receipt,
-    Shipment,
-    Transfer,
-    Adjustment,
-}
-
 /// <summary>
 /// One entry of the movement log. Rows are never updated or deleted: a mistake is fixed
 /// with an adjustment, so the log always says who moved what and when.
