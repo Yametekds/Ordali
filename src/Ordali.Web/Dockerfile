@@ -1,12 +1,14 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /source
 
-COPY global.json Directory.Build.props .editorconfig ./
+COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
+COPY src/Ordali.Domain/Ordali.Domain.csproj src/Ordali.Domain/
 COPY src/Ordali.Client/Ordali.Client.csproj src/Ordali.Client/
 COPY src/Ordali.Ui/Ordali.Ui.csproj src/Ordali.Ui/
 COPY src/Ordali.Web/Ordali.Web.csproj src/Ordali.Web/
 RUN dotnet restore src/Ordali.Web/Ordali.Web.csproj
 
+COPY src/Ordali.Domain/ src/Ordali.Domain/
 COPY src/Ordali.Client/ src/Ordali.Client/
 COPY src/Ordali.Ui/ src/Ordali.Ui/
 COPY src/Ordali.Web/ src/Ordali.Web/

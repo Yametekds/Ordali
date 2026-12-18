@@ -64,6 +64,22 @@ public class PageTests : BunitContext
         page.WaitForAssertion(() => Assert.Contains("CIN-050", page.Find(".pending").TextContent, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Tutorial_explains_every_part_and_marks_the_ones_the_profile_cannot_open()
+    {
+        await SignInAsync("mozo@demo.local");
+
+        var page = Render<Tutorial>();
+
+        var topics = page.FindAll(".guide-topic");
+        Assert.Equal(8, topics.Count);
+        var users = topics.Single(t => t.QuerySelector("summary strong")!.TextContent == "Usuarios y permisos");
+        Assert.Contains("Sin acceso con tu perfil", users.TextContent, StringComparison.Ordinal);
+        Assert.Null(users.QuerySelector("a.link"));
+        var transfers = topics.Single(t => t.QuerySelector("summary strong")!.TextContent == "Traslados");
+        Assert.Equal("traslados", transfers.QuerySelector("a.link")!.GetAttribute("href"));
+    }
+
     private async Task<UserInfo> SignInAsync(string email)
     {
         // Services must be registered before the first one is resolved.
@@ -91,6 +107,42 @@ public class PageTests : BunitContext
 
         page.WaitForAssertion(() => Assert.Equal(3, page.FindAll(".group").Count));
         Assert.Equal(["Administradores (1)", "Encargados (1)", "Mozos (4)"], page.FindAll(".group-title").Select(h => h.TextContent.Trim()));
+    }
+
+    [Fact]
+    public async Task Admin_deletes_a_profile_after_confirming_and_can_undo_it()
+    {
+        await SignInAsync("admin@demo.local");
+
+        var page = Render<Users>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("button[aria-label='Eliminar Javier Ruiz']")));
+        page.Find("button[aria-label='Eliminar Javier Ruiz']").Click();
+        page.Find(".alert-warning .btn-primary").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Has eliminado el perfil de Javier Ruiz", page.Find(".alert-ok").TextContent, StringComparison.Ordinal));
+        Assert.Equal("Mozos (3)", page.FindAll(".group-title")[2].TextContent.Trim());
+        // The admin's own row has no delete button.
+        Assert.Empty(page.FindAll("button[aria-label='Eliminar Lucía Martín']"));
+
+        page.Find(".alert-ok button").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("Mozos (4)", page.FindAll(".group-title")[2].TextContent.Trim()));
+    }
+
+    [Fact]
+    public async Task Deleted_profiles_can_be_restored_from_their_own_page()
+    {
+        await SignInAsync("admin@demo.local");
+        var api = Services.GetRequiredService<IOrdaliApi>();
+        var mozo = (await api.GetUsersAsync()).Single(u => u.Email == "mozo@demo.local");
+        await api.DeleteUserAsync(mozo.Id);
+
+        var page = Render<DeletedUsers>();
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("tbody tr")));
+        page.Find("tbody button").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Has recuperado el perfil de Javier Ruiz", page.Find(".alert-ok").TextContent, StringComparison.Ordinal));
+        Assert.Contains("No hay perfiles eliminados.", page.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -164,6 +216,44 @@ public class PageTests : BunitContext
     }
 
     [Fact]
+    public async Task Order_starts_with_the_items_below_their_range_and_takes_others_by_hand()
+    {
+        await SignInAsync("encargado@demo.local");
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"pedidos/nuevo?distribuidor={HardwareSupplierId}");
+        var page = Render<PurchaseOrderEdit>();
+
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("tbody tr")));
+        Assert.Contains("CIN-050", page.Find("tbody tr").TextContent, StringComparison.Ordinal);
+        Assert.Equal("122", page.Find("tbody .qty-input").GetAttribute("value"));
+
+        page.Find("tbody .qty-input").Input("100");
+        page.Find("form.add-line select").Change(GlovesId.ToString());
+        page.Find("form.add-line input[type=number]").Change("6");
+        page.Find("form.add-line").Submit();
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("tbody tr").Count));
+        page.FindAll(".form-actions .btn-primary")[0].Click();
+
+        var api = Services.GetRequiredService<IOrdaliApi>();
+        var sent = (await api.GetPurchaseOrdersAsync(PurchaseOrderStatus.Sent)).Single(o => o.Code == "PED-0003");
+        Assert.Equal([("CIN-050", 100m, (decimal?)122m), ("GUA-NIT", 6m, null)], sent.Lines.Select(l => (l.Sku, l.Quantity, l.SuggestedQuantity)));
+    }
+
+    [Fact]
+    public async Task Orders_page_lists_what_to_order_per_distributor()
+    {
+        await SignInAsync("encargado@demo.local");
+
+        var page = Render<PurchaseOrders>();
+
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".reorder-card").Count));
+        Assert.Contains("ARR-002", page.FindAll(".reorder-card")[0].TextContent, StringComparison.Ordinal);
+        Assert.Contains("PED-0002", page.Find("tbody").TextContent, StringComparison.Ordinal);
+    }
+
+    private static readonly Guid HardwareSupplierId = Guid.Parse("4b8e7a10-0000-4000-8000-300000000002");
+    private static readonly Guid GlovesId = Guid.Parse("4b8e7a10-0000-4000-8000-200000000006");
+
+    [Fact]
     public async Task Calendar_lists_the_selected_day_and_pickers_cannot_schedule()
     {
         await SignInAsync("mozo@demo.local");
@@ -220,6 +310,71 @@ public class PageTests : BunitContext
         await page.WaitForAssertionAsync(async () => Assert.Equal(ScheduledEventStatus.Completed, (await api.GetScheduledEventAsync(EventId(2))).Status));
         var rice = await api.GetStockAsync(productId: Guid.Parse("4b8e7a10-0000-4000-8000-200000000002"));
         Assert.Equal(40, rice.Sum(s => s.Quantity));
+    }
+
+    [Fact]
+    public async Task A_recorded_loading_becomes_a_delivery_note_with_one_sheet_per_pallet()
+    {
+        await SignInAsync("encargado@demo.local");
+        var api = Services.GetRequiredService<IOrdaliApi>();
+        var stock = await api.GetStockAsync();
+        var rice = stock.Single(s => s.Sku == "ARR-002");
+        var tape = stock.Single(s => s.Sku == "CIN-050");
+        await api.ShipScheduledEventAsync(EventId(2), new ShipEventInput
+        {
+            Lines =
+            [
+                new() { ProductId = rice.ProductId, FromLocationId = rice.LocationId, Lot = rice.Lot, Quantity = 20 },
+                new() { ProductId = tape.ProductId, FromLocationId = tape.LocationId, Quantity = 6 },
+            ],
+        });
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"albaranes/nuevo?cita={EventId(2)}");
+
+        var form = Render<DeliveryNoteNew>();
+        form.WaitForAssertion(() => Assert.Equal(2, form.FindAll(".pallet-group tbody tr").Count));
+        Assert.Equal("Hostelería Centro", form.Find("input[type=text]").GetAttribute("value"));
+        Assert.Contains(rice.Lot!, form.Find(".pallet-group").InnerHtml, StringComparison.Ordinal);
+        form.FindAll(".pallet-group tbody tr")[0].QuerySelector(".row-actions .btn:not(.btn-icon)")!.Click();
+        form.WaitForAssertion(() => Assert.Equal(2, form.FindAll(".pallet-group").Count));
+        form.Find(".form-actions .btn-primary").Click();
+
+        form.WaitForAssertion(() => Assert.Matches(@"albaranes/[0-9a-f-]{36}$", navigation.Uri));
+        var note = (await api.GetDeliveryNotesAsync(EventId(2))).Single();
+        Assert.Equal(("ALB-0002", 2), (note.Code, note.PalletCount));
+        Assert.Equal([10m, 6m, 10m], note.Lines.Select(l => l.Quantity));
+
+        var sheet = Render<DeliveryNoteView>(p => p.Add(x => x.Id, note.Id));
+        sheet.WaitForAssertion(() => Assert.Equal(2, sheet.FindAll(".pallet-row").Count));
+        Assert.Contains("Palet 2 de 2", sheet.Markup, StringComparison.Ordinal);
+
+        var labels = Render<PalletSheets>(p => p.Add(x => x.Id, note.Id));
+        labels.WaitForAssertion(() => Assert.Equal(2, labels.FindAll(".pallet-sheet").Count));
+        Assert.All(labels.FindAll(".pallet-sheet"), s => Assert.Contains("Hostelería Centro", s.TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Opening_the_note_of_a_loading_that_has_one_goes_to_it()
+    {
+        await SignInAsync("encargado@demo.local");
+        var api = Services.GetRequiredService<IOrdaliApi>();
+        var tape = (await api.GetStockAsync()).Single(s => s.Sku == "CIN-050");
+        await api.ShipScheduledEventAsync(EventId(2), new ShipEventInput
+        {
+            Lines = [new() { ProductId = tape.ProductId, FromLocationId = tape.LocationId, Quantity = 6 }],
+        });
+        var note = await api.CreateDeliveryNoteAsync(new DeliveryNoteInput
+        {
+            ScheduledEventId = EventId(2),
+            Customer = "Hostelería Centro",
+            Lines = [new() { ProductId = tape.ProductId, Quantity = 6 }],
+        });
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"albaranes/nuevo?cita={EventId(2)}");
+
+        Render<DeliveryNoteNew>();
+
+        Assert.EndsWith($"albaranes/{note.Id}", navigation.Uri, StringComparison.Ordinal);
     }
 
     private static Guid EventId(int n) => Guid.Parse($"6d3e0f50-0000-4000-8000-1000000000{n:D2}");

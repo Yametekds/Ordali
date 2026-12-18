@@ -12,6 +12,9 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+    volumes:
+      - sqldata:/var/opt/mssql
+      - backups:/var/opt/mssql/backup
 
   api:
     build:
@@ -19,8 +22,10 @@ services:
       dockerfile: src/Ordali.Api/Dockerfile
     environment:
       ConnectionStrings__Ordali: "Server=sqlserver;Database=Ordali;User Id=sa;Password=${SA_PASSWORD:-Demo_Passw0rd!};TrustServerCertificate=True"
-      # Demo key: set JWT_SIGNING_KEY to your own value outside the demo.
-      Jwt__SigningKey: ${JWT_SIGNING_KEY:-demo-signing-key-change-me-0123456789abcdef}
+      # Without JWT_SIGNING_KEY the API generates a random key on each start (sessions end on restart).
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-}
+      # Demo profiles with the published password Demo1234!. Set SEED_DEMO_DATA=false outside the demo.
+      Database__SeedDemoData: ${SEED_DEMO_DATA:-true}
       Swagger__Enabled: "true"
       Cors__AllowedOrigins__0: "${WEB_ORIGIN:-http://localhost:8081}"
     ports:
@@ -39,3 +44,27 @@ services:
       - "8081:80"
     depends_on:
       - api
+
+  # Scheduled backups of the database into the "backups" volume. See README.
+  backup:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    user: root
+    entrypoint: ["bash", "/opt/ordali-backup/schedule.sh"]
+    environment:
+      SA_PASSWORD: ${SA_PASSWORD:-Demo_Passw0rd!}
+      TZ: ${TZ:-Europe/Madrid}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      BACKUP_EVERY_MINUTES: ${BACKUP_EVERY_MINUTES:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      PATH: /opt/ordali-backup:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    volumes:
+      - ./ops/backup:/opt/ordali-backup:ro
+      - backups:/var/opt/mssql/backup
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  sqldata:
+  backups:

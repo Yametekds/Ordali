@@ -3,14 +3,19 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.OpenApi;
 using Ordali.Api.Calendar;
 using Ordali.Api.Catalog;
+using Ordali.Api.Common;
 using Ordali.Api.Data;
 using Ordali.Api.Identity;
 using Ordali.Api.Inventory;
 using Ordali.Api.Locations;
+using Ordali.Api.Purchasing;
+using Ordali.Api.Shipping;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
+// Business rules and write conflicts become 4xx ProblemDetails; anything else stays a logged 500.
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -38,7 +43,7 @@ builder.Services.AddSwaggerGen(options =>
 
 var connectionString = builder.Configuration.GetConnectionString("Ordali");
 builder.Services.AddOrdaliDatabase(builder.Configuration);
-builder.Services.AddIdentityModule(builder.Configuration);
+builder.Services.AddIdentityModule(builder.Configuration, builder.Environment);
 builder.Services.AddScoped<MovementService>();
 builder.Services.AddScoped<ReceiptService>();
 builder.Services.AddScoped<CalendarService>();
@@ -64,6 +69,7 @@ if (app.Configuration.GetValue("Swagger:Enabled", app.Environment.IsDevelopment(
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 // Liveness only says the process is up; readiness also checks the database.
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
@@ -76,8 +82,11 @@ v1.MapCatalogEndpoints();
 v1.MapLocationsEndpoints();
 v1.MapInventoryEndpoints();
 v1.MapReceiptEndpoints();
+v1.MapPurchasingEndpoints();
 v1.MapCalendarEndpoints();
+v1.MapShippingEndpoints();
 
+app.WarnIfSigningKeyGenerated();
 await app.InitializeDatabaseAsync();
 await app.RunAsync();
 
